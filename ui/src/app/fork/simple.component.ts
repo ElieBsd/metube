@@ -160,7 +160,9 @@ export class SimpleComponent {
 
   remove(item: Item) {
     this.autoSave.delete(item.key);
-    this.downloads.delById(item.where, [item.key]).subscribe();
+    // Finished entries take their file with them (honoured when the server
+    // runs with DELETE_FILE_ON_TRASHCAN=true or ask).
+    this.downloads.delById(item.where, [item.key], item.where === 'done' ? true : undefined).subscribe();
   }
 
   retry(item: Item) {

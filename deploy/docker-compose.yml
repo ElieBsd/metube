@@ -18,19 +18,40 @@ services:
       - PUID=${PUID:-1000}
       - PGID=${PGID:-1000}
       - DEFAULT_THEME=dark
-      # Finished and failed entries leave the Completed list after 7 days.
-      - CLEAR_COMPLETED_AFTER=604800
+      # Removing an entry (the × button, "Clear" in advanced mode, or the
+      # cleanup service below) also deletes its file from the server.
+      - DELETE_FILE_ON_TRASHCAN=true
       # Uncomment to follow yt-dlp nightly builds (upgrade + restart daily at
       # this time), on top of the stable bumps the image already gets.
       # - YTDL_NIGHTLY_UPDATE_TIME=04:00
 
+  # Deletes downloads (entry and file) older than MAX_AGE_DAYS, every
+  # INTERVAL_HOURS, plus orphan files left on disk. Same image, other entrypoint:
+  # app/fork_cleanup.py. Set MAX_AGE_DAYS in .env to change the retention.
+  metube-cleanup:
+    image: ghcr.io/eliebsd/metube:latest
+    container_name: metube-cleanup
+    restart: unless-stopped
+    depends_on:
+      - metube
+    user: "${PUID:-1000}:${PGID:-1000}"
+    entrypoint: ["python3", "app/fork_cleanup.py"]
+    healthcheck:
+      disable: true
+    volumes:
+      - ./downloads:/downloads
+    environment:
+      - METUBE_URL=http://metube:8081
+      - MAX_AGE_DAYS=${MAX_AGE_DAYS:-7}
+      - INTERVAL_HOURS=6
+
   # Pulls the new image when the fork's Action publishes one, and restarts
-  # MeTube with it. Only watches the metube container.
+  # MeTube and its cleanup service with it.
   watchtower:
     image: nickfedor/watchtower:latest
     container_name: watchtower
     restart: unless-stopped
-    command: --interval 3600 --cleanup metube
+    command: --interval 3600 --cleanup metube metube-cleanup
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       # Only needed if the ghcr.io package is private: the credentials from

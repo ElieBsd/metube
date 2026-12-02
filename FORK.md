@@ -9,6 +9,7 @@ Ce qui diffère de l'original :
 | `.github/workflows/fork-sync-build.yml` | Synchronise avec l'original chaque nuit et publie l'image `ghcr.io/eliebsd/metube` |
 | `deploy/docker-compose.yml` | Déploiement sur le VPS (MeTube + Watchtower) |
 | `ui/src/app/fork/` | Page simple (coller un lien → MP4 meilleure qualité, enregistré automatiquement sur l'appareil) et bascule vers l'interface d'origine (« Mode avancé » ; un rechargement revient toujours à la page simple) |
+| `app/fork_cleanup.py` | Nettoyage du disque, lancé par le service `metube-cleanup` du compose |
 | `ui/src/main.ts`, `ui/src/index.html` | Seules lignes modifiées de l'original : elles démarrent `ShellComponent` au lieu de `App` |
 | `FORK.md` | Ce fichier |
 
@@ -91,6 +92,21 @@ sudo tailscale serve --bg --https=8443 8081
 Regarde d'abord `tailscale serve status` : une commande `serve` sur un port déjà utilisé **remplace** le service qui y était. Sur `ml-vps`, le port 443 sert le site de révision CS-433, c'est pour ça que MeTube utilise 8443 (Tailscale accepte 443, 8443 et 10000 pour HTTPS).
 
 L'URL est alors `https://ml-vps.<tailnet>.ts.net:8443`. HTTPS doit être activé pour le tailnet (console Tailscale → DNS → **HTTPS Certificates**). N'utilise **pas** `tailscale funnel`, qui rendrait le service public.
+
+### Espace disque
+
+Les vidéos ne restent pas indéfiniment sur le VPS :
+
+- **Bouton ×** de la page simple : supprime l'entrée **et** le fichier. C'est la même chose pour « Clear » en mode avancé, grâce à `DELETE_FILE_ON_TRASHCAN=true`.
+- **Service `metube-cleanup`** : toutes les 6 heures, il supprime (entrée + fichier) les téléchargements de plus de 7 jours, ainsi que les fichiers orphelins de plus de 7 jours (téléchargements partiels…). Le dossier `.metube` n'est jamais touché.
+
+Pour changer la durée de conservation, ajoute par exemple `MAX_AGE_DAYS=2` dans le `.env` du VPS, puis lance `docker compose up -d`. Pour voir ce que fait le nettoyage :
+
+```bash
+docker logs metube-cleanup
+```
+
+Le réglage `CLEAR_COMPLETED_AFTER` de MeTube n'est pas utilisé : ses minuteries sont perdues à chaque redémarrage du conteneur, donc à chaque mise à jour.
 
 ### Cookies (YouTube « confirm you're not a bot », posts X protégés)
 
