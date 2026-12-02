@@ -83,12 +83,12 @@ MeTube n'écoute que sur `127.0.0.1:8081`. Tailscale le publie en HTTPS, seuleme
 
 ```bash
 tailscale serve status
-sudo tailscale serve --bg --https=10000 8081
+sudo tailscale serve --bg --https=8443 8081
 ```
 
-Regarde d'abord `tailscale serve status` : une commande `serve` sur un port déjà utilisé **remplace** le service qui y était. Sur `ml-vps`, les ports 443 et 8443 sont déjà pris par d'autres services, c'est pour ça que MeTube utilise 10000 (Tailscale accepte 443, 8443 et 10000 pour HTTPS).
+Regarde d'abord `tailscale serve status` : une commande `serve` sur un port déjà utilisé **remplace** le service qui y était. Sur `ml-vps`, le port 443 sert le site de révision CS-433, c'est pour ça que MeTube utilise 8443 (Tailscale accepte 443, 8443 et 10000 pour HTTPS).
 
-L'URL est alors `https://ml-vps.<tailnet>.ts.net:10000`. HTTPS doit être activé pour le tailnet (console Tailscale → DNS → **HTTPS Certificates**). N'utilise **pas** `tailscale funnel`, qui rendrait le service public.
+L'URL est alors `https://ml-vps.<tailnet>.ts.net:8443`. HTTPS doit être activé pour le tailnet (console Tailscale → DNS → **HTTPS Certificates**). N'utilise **pas** `tailscale funnel`, qui rendrait le service public.
 
 ### Cookies (YouTube « confirm you're not a bot », posts X protégés)
 
