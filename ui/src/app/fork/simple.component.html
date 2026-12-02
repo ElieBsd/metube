@@ -1,0 +1,120 @@
+<div class="aurora" aria-hidden="true">
+  <span class="blob b1"></span>
+  <span class="blob b2"></span>
+  <span class="blob b3"></span>
+</div>
+
+<main class="wrap">
+  <header class="brand">
+    <span class="logo"><fa-icon [icon]="icons.arrow" /></span>
+    <span>MeTube</span>
+  </header>
+
+  <section class="hero">
+    <h1>Colle un lien.<br><span class="grad">Récupère la vidéo.</span></h1>
+    <p class="sub">YouTube, X, Instagram, TikTok… en MP4, dans la meilleure qualité.</p>
+
+    <form class="bar" [class.busy]="submitting()" (submit)="$event.preventDefault(); submit()">
+      <span class="bar-icon" [attr.data-platform]="platform(url()).name">
+        <fa-icon [icon]="platform(url()).icon" />
+      </span>
+      <input
+        #urlInput
+        type="url"
+        name="url"
+        inputmode="url"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="https://…"
+        aria-label="Lien de la vidéo"
+        [ngModel]="url()"
+        (ngModelChange)="url.set($event); error.set(null)"
+        [disabled]="submitting()" />
+      @if (url()) {
+        <button type="button" class="ghost icon-only" (click)="clear()" aria-label="Effacer">
+          <fa-icon [icon]="icons.close" />
+        </button>
+      } @else if (canPaste()) {
+        <button type="button" class="ghost" (click)="pasteAndGo()">
+          <fa-icon [icon]="icons.paste" />
+          <span class="label">Coller</span>
+        </button>
+      }
+      <button type="submit" class="go" [disabled]="!url().trim() || submitting()">
+        @if (submitting()) {
+          <fa-icon [icon]="icons.spin" animation="spin" />
+          <span class="label">Analyse…</span>
+        } @else {
+          <fa-icon [icon]="icons.arrow" />
+          <span class="label">Télécharger</span>
+        }
+      </button>
+    </form>
+
+    <p class="err" [class.show]="!!error()" role="alert">
+      @if (error()) {
+        <fa-icon [icon]="icons.warn" /> {{ error() }}
+      }
+    </p>
+  </section>
+
+  <section class="list" aria-live="polite">
+    @if (items().length) {
+      <h2>Récents</h2>
+      @for (item of items(); track item.key) {
+        <article
+          class="dl"
+          [class.active]="isActive(item)"
+          [class.failed]="item.where === 'done' && item.dl.status !== 'finished'">
+          <div class="thumb" [attr.data-platform]="platform(item.dl.url).name">
+            @if (thumbnail(item.dl.url); as src) {
+              <img [src]="src" alt="" loading="lazy" referrerpolicy="no-referrer" />
+            } @else {
+              <fa-icon [icon]="platform(item.dl.url).icon" />
+            }
+            @if (item.where === 'done' && item.dl.status === 'finished') {
+              <span class="done-dot"><fa-icon [icon]="icons.check" /></span>
+            }
+          </div>
+
+          <div class="info">
+            <div class="title" [title]="item.dl.title">{{ item.dl.title || item.dl.url }}</div>
+            <div class="meta" [title]="statusText(item)">{{ statusText(item) }}</div>
+            @if (isActive(item)) {
+              <div class="track" [class.indeterminate]="progress(item) === null">
+                <span [style.width.%]="progress(item) ?? 35"></span>
+              </div>
+            }
+          </div>
+
+          <div class="actions">
+            @if (item.where === 'done' && item.dl.status === 'finished') {
+              <a class="save" [href]="link(item.dl)" [attr.download]="basename(item.dl.filename)">
+                <fa-icon [icon]="icons.arrow" />
+                <span class="label">Enregistrer</span>
+              </a>
+            } @else if (item.where === 'done') {
+              <button type="button" class="ghost" (click)="retry(item)">
+                <fa-icon [icon]="icons.retry" />
+                <span class="label">Réessayer</span>
+              </button>
+            }
+            <button type="button" class="ghost icon-only" (click)="remove(item)"
+              [attr.aria-label]="isActive(item) ? 'Annuler' : 'Retirer de la liste'"
+              [title]="isActive(item) ? 'Annuler' : 'Retirer de la liste'">
+              <fa-icon [icon]="icons.close" />
+            </button>
+          </div>
+        </article>
+      }
+    } @else if (loaded()) {
+      <p class="empty">Tes téléchargements apparaîtront ici.</p>
+    }
+  </section>
+
+  <footer class="foot">
+    <button type="button" class="link" (click)="advanced.emit()">
+      <fa-icon [icon]="icons.sliders" /> Mode avancé
+    </button>
+  </footer>
+</main>

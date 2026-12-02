@@ -8,6 +8,8 @@ Ce qui diffère de l'original :
 | --- | --- |
 | `.github/workflows/fork-sync-build.yml` | Synchronise avec l'original chaque nuit et publie l'image `ghcr.io/eliebsd/metube` |
 | `deploy/docker-compose.yml` | Déploiement sur le VPS (MeTube + Watchtower) |
+| `ui/src/app/fork/` | Page simple (coller un lien → MP4 meilleure qualité, enregistré automatiquement sur l'appareil) et bascule vers l'interface d'origine (« Mode avancé ») |
+| `ui/src/main.ts`, `ui/src/index.html` | Seules lignes modifiées de l'original : elles démarrent `ShellComponent` au lieu de `App` |
 | `FORK.md` | Ce fichier |
 
 Pour limiter les conflits avec l'original, on ne modifie pas ses fichiers quand on peut l'éviter (`README.md`, ses workflows…). On ajoute plutôt nos propres fichiers.
