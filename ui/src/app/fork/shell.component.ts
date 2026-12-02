@@ -1,6 +1,6 @@
-// Fork-only root component. It shows the simple page by default and the
-// original MeTube UI (App, untouched) as "advanced mode", remembered per
-// browser. Keeping upstream's App as-is is what lets the fork merge upstream
+// Fork-only root component. It always opens on the simple page; the original
+// MeTube UI (App, untouched) is a detour ("advanced mode") that a reload
+// leaves. Keeping upstream's App as-is is what lets the fork merge upstream
 // changes without conflicts; see FORK.md.
 
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
@@ -10,7 +10,6 @@ import { App } from '../app';
 import { SimpleComponent } from './simple.component';
 
 type Mode = 'simple' | 'advanced';
-const MODE_KEY = 'metube_fork_mode';
 
 @Component({
   selector: 'app-shell',
@@ -54,23 +53,19 @@ const MODE_KEY = 'metube_fork_mode';
 })
 export class ShellComponent {
   readonly faWand = faWandMagicSparkles;
-  readonly mode = signal<Mode>(this.readMode());
+  readonly mode = signal<Mode>('simple');
+
+  constructor() {
+    // Clean up the key earlier builds used to remember the mode.
+    try {
+      localStorage.removeItem('metube_fork_mode');
+    } catch {
+      // Storage disabled: nothing to clean.
+    }
+  }
 
   setMode(mode: Mode) {
     this.mode.set(mode);
-    try {
-      localStorage.setItem(MODE_KEY, mode);
-    } catch {
-      // Private mode or storage disabled: the choice just isn't remembered.
-    }
     window.scrollTo(0, 0);
-  }
-
-  private readMode(): Mode {
-    try {
-      return localStorage.getItem(MODE_KEY) === 'advanced' ? 'advanced' : 'simple';
-    } catch {
-      return 'simple';
-    }
   }
 }
