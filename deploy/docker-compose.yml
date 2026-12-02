@@ -1,0 +1,34 @@
+# MeTube (fork) on a VPS, reachable only through Tailscale.
+# Setup steps: see FORK.md at the root of the repository.
+
+services:
+  metube:
+    image: ghcr.io/eliebsd/metube:latest
+    container_name: metube
+    restart: unless-stopped
+    # Bound to localhost only: `tailscale serve` exposes it on the tailnet
+    # over HTTPS, and nothing is reachable from the public internet.
+    ports:
+      - "127.0.0.1:8081:8081"
+    volumes:
+      - ./downloads:/downloads
+    environment:
+      - DEFAULT_THEME=dark
+      # Finished and failed entries leave the Completed list after 7 days.
+      - CLEAR_COMPLETED_AFTER=604800
+      # Uncomment to follow yt-dlp nightly builds (upgrade + restart daily at
+      # this time), on top of the stable bumps the image already gets.
+      # - YTDL_NIGHTLY_UPDATE_TIME=04:00
+
+  # Pulls the new image when the fork's Action publishes one, and restarts
+  # MeTube with it. Only watches the metube container.
+  watchtower:
+    image: nickfedor/watchtower:latest
+    container_name: watchtower
+    restart: unless-stopped
+    command: --interval 3600 --cleanup metube
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Only needed if the ghcr.io package is private: the credentials from
+      # `docker login ghcr.io` on the VPS (path for a root user).
+      # - /root/.docker/config.json:/config.json:ro

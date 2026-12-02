@@ -1,0 +1,152 @@
+# Fork maintenance: keep this fork in sync with alexta69/metube and publish
+# its own Docker image to ghcr.io.
+#
+# - Every night (and on demand), merge upstream's master into ours. Upstream
+#   bumps yt-dlp in uv.lock almost daily, so this is also how the image gets a
+#   fresh yt-dlp.
+# - Build and push ghcr.io/<owner>/metube whenever master changes: after a
+#   successful sync, or on a push of our own changes.
+# - On a merge conflict the run fails (GitHub emails you) and nothing is
+#   pushed; resolve it locally, see FORK.md.
+#
+# This file is new in the fork, so upstream changes never conflict with it.
+# Upstream's own workflows (build, update-yt-dlp) need its secrets and are
+# disabled in this fork's Actions settings, not edited, for the same reason.
+
+name: fork-sync-build
+
+on:
+  schedule:
+    # 03:30 UTC, after upstream's 00:00 yt-dlp bump and the build it triggers.
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+  push:
+    branches:
+      - 'master'
+    paths-ignore:
+      - '**.md'
+
+concurrency:
+  group: fork-sync-build
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  UPSTREAM_REPO: alexta69/metube
+  UPSTREAM_BRANCH: master
+
+jobs:
+  sync:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.merge.outputs.changed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          # GITHUB_TOKEN cannot push commits that touch .github/workflows, which
+          # upstream does now and then. A SYNC_TOKEN secret (fine-grained PAT,
+          # Contents + Workflows: read/write on this repo) lifts that limit.
+          token: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Merge upstream
+        id: merge
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git fetch --no-tags "https://github.com/${UPSTREAM_REPO}.git" "${UPSTREAM_BRANCH}"
+          UPSTREAM_SHA=$(git rev-parse FETCH_HEAD)
+
+          if git merge-base --is-ancestor "$UPSTREAM_SHA" HEAD; then
+            echo "Already up to date with ${UPSTREAM_REPO}@${UPSTREAM_SHA::7}"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! git merge --no-edit -m "Merge upstream ${UPSTREAM_REPO}@${UPSTREAM_SHA::7}" "$UPSTREAM_SHA"; then
+            for f in $(git diff --name-only --diff-filter=U); do
+              echo "::error file=${f}::Conflicts with upstream"
+            done
+            git merge --abort
+            echo "::error::Merge with ${UPSTREAM_REPO} has conflicts. Resolve locally: git fetch upstream && git merge upstream/${UPSTREAM_BRANCH} && git push"
+            exit 1
+          fi
+
+          if ! git push origin "HEAD:${GITHUB_REF_NAME}"; then
+            # HEAD^1 is our tip before the merge: this diff is what upstream brought.
+            if git diff --name-only HEAD^1 HEAD | grep -q '^\.github/workflows/'; then
+              echo "::error::Upstream changed workflow files, which GITHUB_TOKEN may not push. Add a SYNC_TOKEN secret (see FORK.md)."
+            fi
+            exit 1
+          fi
+
+          echo "Merged ${UPSTREAM_REPO}@${UPSTREAM_SHA::7}"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: sync
+    # Runs after a sync that brought changes, on a manual run, or on our own
+    # pushes (where sync is skipped, hence always()).
+    if: >-
+      always() && (
+        github.event_name == 'push' ||
+        (needs.sync.result == 'success' &&
+          (needs.sync.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'))
+      )
+    runs-on: ubuntu-latest
+    env:
+      # linux/amd64 suits most VPSes. For an ARM VPS, set the repository
+      # variable IMAGE_PLATFORMS (Settings > Variables), e.g.
+      # "linux/amd64,linux/arm64" — arm64 builds under QEMU and are slow.
+      PLATFORMS: ${{ vars.IMAGE_PLATFORMS || 'linux/amd64' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The branch tip, so a build after sync includes the merge commit.
+          ref: ${{ github.ref_name }}
+
+      - name: Compute image name and tags
+        id: meta
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "date=$(date +'%Y.%m.%d')" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up QEMU
+        if: contains(env.PLATFORMS, 'arm64')
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: ${{ env.PLATFORMS }}
+          push: true
+          build-args: |
+            VERSION=${{ steps.meta.outputs.date }}-${{ steps.meta.outputs.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          tags: |
+            ${{ steps.meta.outputs.image }}:latest
+            ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.date }}
+            ${{ steps.meta.outputs.image }}:sha-${{ steps.meta.outputs.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
