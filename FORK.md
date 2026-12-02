@@ -63,8 +63,11 @@ Prérequis : Docker avec le plugin Compose, et Tailscale connecté au même tail
 ```bash
 mkdir -p ~/metube && cd ~/metube
 curl -fsSLO https://raw.githubusercontent.com/ElieBsd/metube/master/deploy/docker-compose.yml
+printf 'PUID=%s\nPGID=%s\n' "$(id -u)" "$(id -g)" > .env
 docker compose up -d
 ```
+
+Le fichier `.env` fait en sorte que les fichiers téléchargés appartiennent à ton utilisateur.
 
 Si le package ghcr.io est privé (c'est le réglage par défaut), il faut d'abord se connecter avec un token classique qui a le scope `read:packages`, puis décommenter la ligne `config.json` de Watchtower dans le compose :
 
@@ -79,11 +82,13 @@ On peut aussi rendre le package public (le code l'est déjà) : https://github.c
 MeTube n'écoute que sur `127.0.0.1:8081`. Tailscale le publie en HTTPS, seulement pour les appareils du tailnet :
 
 ```bash
-sudo tailscale serve --bg 8081
 tailscale serve status
+sudo tailscale serve --bg --https=10000 8081
 ```
 
-L'URL ressemble à `https://<nom-du-vps>.<tailnet>.ts.net`. HTTPS doit être activé pour le tailnet (console Tailscale → DNS → **HTTPS Certificates**). N'utilise **pas** `tailscale funnel`, qui rendrait le service public.
+Regarde d'abord `tailscale serve status` : une commande `serve` sur un port déjà utilisé **remplace** le service qui y était. Sur `ml-vps`, les ports 443 et 8443 sont déjà pris par d'autres services, c'est pour ça que MeTube utilise 10000 (Tailscale accepte 443, 8443 et 10000 pour HTTPS).
+
+L'URL est alors `https://ml-vps.<tailnet>.ts.net:10000`. HTTPS doit être activé pour le tailnet (console Tailscale → DNS → **HTTPS Certificates**). N'utilise **pas** `tailscale funnel`, qui rendrait le service public.
 
 ### Cookies (YouTube « confirm you're not a bot », posts X protégés)
 

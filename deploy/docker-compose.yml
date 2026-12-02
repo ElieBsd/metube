@@ -13,6 +13,10 @@ services:
     volumes:
       - ./downloads:/downloads
     environment:
+      # Owner of the downloaded files: set PUID/PGID in a .env file next to
+      # this one to match your user on the VPS (`id -u`, `id -g`).
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
       - DEFAULT_THEME=dark
       # Finished and failed entries leave the Completed list after 7 days.
       - CLEAR_COMPLETED_AFTER=604800
