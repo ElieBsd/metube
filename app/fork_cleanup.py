@@ -27,6 +27,7 @@ STATE_DIR = os.environ.get('STATE_DIR', os.path.join(DOWNLOAD_DIR, '.metube'))
 MAX_AGE_DAYS = float(os.environ.get('MAX_AGE_DAYS', '7'))
 INTERVAL_HOURS = float(os.environ.get('INTERVAL_HOURS', '6'))
 DRY_RUN = os.environ.get('DRY_RUN', '').lower() in ('1', 'true', 'yes')
+RETRY_SECONDS = 60
 
 log = logging.getLogger('fork_cleanup')
 
@@ -103,15 +104,18 @@ def main():
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(name)s: %(message)s', stream=sys.stdout)
     log.info('Keeping downloads for %g days, checking every %g hours', MAX_AGE_DAYS, INTERVAL_HOURS)
     while True:
+        delay = INTERVAL_HOURS * 3600
         try:
             run_once()
         # MeTube restarting or unreachable (URLError/HTTPError are OSErrors),
-        # or an unexpected reply: retry next round.
+        # or an unexpected reply. Both containers restart together on every
+        # update, so retry soon rather than a whole interval later.
         except (OSError, ValueError) as exc:
-            log.warning('Cleanup skipped: %s', exc)
+            log.warning('Cleanup skipped, retrying in %d s: %s', RETRY_SECONDS, exc)
+            delay = min(delay, RETRY_SECONDS)
         if '--once' in sys.argv:
             return
-        time.sleep(INTERVAL_HOURS * 3600)
+        time.sleep(delay)
 
 
 if __name__ == '__main__':
